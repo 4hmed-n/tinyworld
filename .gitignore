@@ -1,0 +1,21 @@
+node_modules/
+dist/
+dist-server/
+coverage/
+.vite/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+test-artifacts/
+playwright-report/
+test-results/
+# local-only demo recordings (see README: the repo ships zero asset files)
+docs/media/
+.capture/
