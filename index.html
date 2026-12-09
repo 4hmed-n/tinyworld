@@ -4,12 +4,78 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>tinyworld</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        overflow: hidden;
+        background: #000;
+      }
+
+      #hud {
+        position: fixed;
+        top: 20px;
+        left: 20px;
+        color: white;
+        background: rgba(10, 14, 39, 0.85);
+        backdrop-filter: blur(12px);
+        padding: 20px 24px;
+        border-radius: 12px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+        z-index: 100;
+        animation: slideIn 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+
+      @keyframes slideIn {
+        from {
+          opacity: 0;
+          transform: translateX(-20px);
+        }
+        to {
+          opacity: 1;
+          transform: translateX(0);
+        }
+      }
+
+      #hud > div:first-child {
+        font-size: 20px;
+        font-weight: 700;
+        margin-bottom: 12px;
+        background: linear-gradient(135deg, #06b6d4 0%, #8b5cf6 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+      }
+
+      #hud > div:not(:first-child) {
+        font-size: 13px;
+        color: rgba(255, 255, 255, 0.7);
+        margin-bottom: 6px;
+        line-height: 1.5;
+      }
+
+      #hud > div:not(:first-child):last-child {
+        margin-bottom: 0;
+      }
+
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+      }
+    </style>
   </head>
   <body>
-    <div id="hud" style="position: fixed; top: 10px; left: 10px; color: white; font-family: sans-serif; background: rgba(0,0,0,0.5); padding: 10px; border-radius: 4px;">
+    <div id="hud">
       <div>tinyworld</div>
-      <div>WASD or arrows to move</div>
-      <div>Collect gold items</div>
+      <div>🎮 WASD or arrows to move</div>
+      <div>✨ Collect gold items</div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
