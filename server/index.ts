@@ -129,6 +129,44 @@ setInterval(() => {
     room.tick++;
     if (room.tick % SNAP_EVERY !== 0) continue;
 
+    // Add bot if room is empty
+    if (room.players.size === 0) {
+      const spawn = room.world.spawns[0];
+      room.players.set("bot", {
+        id: "bot",
+        pos: { x: spawn.x, z: spawn.z },
+        heading: 0,
+        score: 0,
+        ws: null as any,
+        lastSeq: 0,
+      });
+    }
+
+    // Move bot randomly
+    const bot = room.players.get("bot");
+    if (bot) {
+      const dx = (Math.random() - 0.5) * 2;
+      const dz = (Math.random() - 0.5) * 2;
+      const newX = bot.pos.x + dx;
+      const newZ = bot.pos.z + dz;
+      if (isWalkable(room.world, newX, newZ)) {
+        bot.pos.x = newX;
+        bot.pos.z = newZ;
+        bot.heading = Math.atan2(dx, dz);
+      }
+
+      // Bot collects items
+      for (const item of room.items) {
+        if (item.collected) continue;
+        const idx = bot.pos.x - item.x;
+        const idz = bot.pos.z - item.z;
+        if (idx * idx + idz * idz < 1) {
+          item.collected = true;
+          bot.score += 1;
+        }
+      }
+    }
+
     const snap: Snapshot = {
       type: "snap",
       seq: room.tick,
@@ -144,7 +182,7 @@ setInterval(() => {
 
     const msg = JSON.stringify(snap);
     for (const player of room.players.values()) {
-      if (player.ws.readyState === WebSocket.OPEN) {
+      if (player.ws && player.ws.readyState === 1) {
         player.ws.send(msg);
       }
     }
