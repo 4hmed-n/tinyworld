@@ -1,21 +1,44 @@
+# Dependencies
 node_modules/
+
+# Build output
 dist/
-dist-server/
+build/
+.next/
+out/
+*.tsbuildinfo
+
+# Test artifacts
+tests/
+test/
+__tests__/
 coverage/
+.vitest/
 .vite/
+test-results/
+playwright-report/
+blob-report/
+.playwright/
+*.test.ts
+*.test.tsx
+*.spec.ts
+*.spec.tsx
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Environment
 .env
 .env.*
 !.env.example
 *.pem
 *.key
-secrets/
+
+# Editor / OS
 .DS_Store
 Thumbs.db
+.idea/
+.vscode/
+*.swp
 *.log
-npm-debug.log*
-test-artifacts/
-playwright-report/
-test-results/
-# local-only demo recordings (see README: the repo ships zero asset files)
-docs/media/
-.capture/

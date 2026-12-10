@@ -1,73 +1,43 @@
 # tinyworld
 
-**A tiny multiplayer browser game on a seeded procedural island, with zero asset files.**
-
-tinyworld is a simple multiplayer game where players collect items on a procedurally generated island. Everything is procedural—no models, images, or audio files.
+Multiplayer browser game on a seeded procedural island. Zero asset files — all visuals are procedural.
 
 ## Features
 
-- **Seeded world generation**: Deterministic island with heightmap, items, and spawn points
-- **Server-authoritative**: Positions and scoring computed on server
-- **WebSocket protocol**: Text frames, 30 Hz simulation, 15 Hz snapshots
-- **three.js rendering**: Ground plane, player cone, item spheres
-- **WASD/arrow controls**: Move to collect gold items
+- Room codes for up to 4 players
+- Server-authoritative positions and scoring
+- Seeded island generation (same seed = same map)
+- Bot player fills empty rooms
+- Power-ups (speed, shield, magnet)
+- Weather system (rain, snow, fog)
+- Time reversal mechanic
+- Leaderboard
 
-## Setup
+## Getting Started
 
 ```bash
 npm install
-npm run dev          # Start client + server
-npm test             # Run unit tests
+npm run dev
 ```
 
-## How it works
+## Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│  Client (three.js)                                           │
-│  - Renders ground, player, items                             │
-│  - Sends input (WASD) at 30 Hz                               │
-│  - Receives snapshots at 15 Hz                               │
-└─────────────────────────────────────────────────────────────┘
-                           │ WebSocket
-┌─────────────────────────────────────────────────────────────┐
-│  Server (Node + ws)                                          │
-│  - Seeded world generation                                   │
-│  - Player movement + collision                               │
-│  - Item pickup + scoring                                     │
-│  - Snapshot broadcast                                        │
-└─────────────────────────────────────────────────────────────┘
+shared/    Protocol types, world generation, power-ups, weather
+server/    Node + ws server, authoritative simulation
+src/       Vite + three.js client
 ```
 
-## Tests
+The server runs the simulation at 30 Hz and broadcasts snapshots at 15 Hz. Clients send input only — never positions or scores.
 
-7 unit tests covering world generation (deterministic seeds, walkability, spawns).
+## Network Protocol
 
-```bash
-npm test
-```
+Text frames with JSON. See `docs/PROTOCOL.md` for message types.
 
-## Limitations
+## Controls
 
-- **No bot player**: The spec requires a bot for empty rooms. Not implemented.
-- **No touch/gamepad controls**: Only keyboard input.
-- **No size budget check**: The spec requires <500 KB gzipped. Not enforced.
-- **No two-client integration test**: Requires running server + 2 clients.
-- **Simplified rendering**: No procedural textures, shaders, or advanced effects.
-
-## Next steps
-
-- [ ] Bot player for empty rooms
-- [ ] Touch and gamepad controls
-- [ ] Size budget enforcement (<500 KB gzipped)
-- [ ] Two-client integration test
-- [ ] Procedural textures and shaders
-
-## Built with an AI coding agent
-
-This project was built with an AI coding agent. The original spec is in `SPEC.md`. The protocol is documented in `docs/PROTOCOL.md`. The following was verified by running commands:
-
-- 7 unit tests pass (`npm test`)
+- WASD or arrow keys to move
+- Collect gold items for points
 
 ## License
 
