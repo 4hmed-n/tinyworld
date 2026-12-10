@@ -1,0 +1,234 @@
+/* ============================================================
+   TINYWORLD: "PIXEL GAME" DESIGN SYSTEM
+   Unique identity: Retro pixel game aesthetic, cyan/yellow,
+   chunky borders, pixel-art inspired, playful
+   ============================================================ */
+
+:root {
+  color-scheme: dark;
+
+  /* retro game colors */
+  --bg: #1a1c2c;
+  --surface: #29366f;
+  --surface-solid: #3b5dc9;
+  --text: #f4f4f4;
+  --text-secondary: #b8c1ec;
+  --text-dim: #566c86;
+  --border: #41a6f6;
+  --border-solid: #73eff7;
+
+  /* game accent - yellow/cyan */
+  --accent: #ffcd75;
+  --accent-hover: #ef7d57;
+  --accent-gradient: linear-gradient(180deg, #ffcd75 0%, #ef7d57 100%);
+  --accent-contrast: #1a1c2c;
+
+  /* semantic */
+  --danger: #b13e53;
+  --ok: #38b764;
+  --warning: #ffcd75;
+
+  /* effects - chunky, no blur */
+  --shadow-sm: 4px 4px 0 rgba(0, 0, 0, 0.5);
+  --shadow: 6px 6px 0 rgba(0, 0, 0, 0.5);
+  --shadow-lg: 8px 8px 0 rgba(0, 0, 0, 0.6);
+
+  /* spacing - chunky */
+  --radius-sm: 0px;
+  --radius: 0px;
+  --radius-lg: 0px;
+
+  /* typography - pixel font */
+  --font: 'Press Start 2P', 'VT323', 'Courier New', monospace;
+  --mono: 'Press Start 2P', 'VT323', 'Courier New', monospace;
+
+  /* animations - snappy, stepped */
+  --transition-fast: 50ms steps(2);
+  --transition: 100ms steps(3);
+  --transition-slow: 200ms steps(4);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 12px;
+  line-height: 1.8;
+  image-rendering: pixelated;
+  -webkit-font-smoothing: none;
+}
+
+/* pixel grid background */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-image:
+    linear-gradient(rgba(65, 166, 246, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(65, 166, 246, 0.05) 1px, transparent 1px);
+  background-size: 8px 8px;
+  pointer-events: none;
+  z-index: -1;
+}
+
+#app {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 32px 16px 80px;
+}
+
+h1 {
+  font-size: 24px;
+  color: var(--accent);
+  text-shadow: 4px 4px 0 rgba(0, 0, 0, 0.5);
+  margin-bottom: 16px;
+  letter-spacing: 2px;
+}
+
+/* pixel panel */
+.panel {
+  background: var(--surface);
+  border: 4px solid var(--border);
+  padding: 16px;
+  box-shadow: var(--shadow);
+  position: relative;
+}
+
+.panel::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  right: -4px;
+  bottom: -4px;
+  border: 4px solid var(--border-solid);
+  pointer-events: none;
+  opacity: 0.3;
+}
+
+/* pixel buttons */
+.btn {
+  background: var(--accent-gradient);
+  color: var(--accent-contrast);
+  border: 4px solid var(--accent-contrast);
+  padding: 12px 20px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transition: all var(--transition-fast);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.btn:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 8px 8px 0 rgba(0, 0, 0, 0.5);
+}
+
+.btn:active {
+  transform: translate(4px, 4px);
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.5);
+}
+
+/* pixel inputs */
+.input {
+  background: var(--bg);
+  color: var(--text);
+  border: 4px solid var(--border);
+  padding: 12px;
+  font: inherit;
+  font-size: 12px;
+  width: 100%;
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* pixel cards */
+.card {
+  background: var(--surface);
+  border: 4px solid var(--border);
+  padding: 16px;
+  box-shadow: var(--shadow);
+  transition: all var(--transition-fast);
+}
+
+.card:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 8px 8px 0 rgba(0, 0, 0, 0.5);
+  border-color: var(--accent);
+}
+
+/* progress bar - pixel style */
+.progress {
+  height: 16px;
+  background: var(--bg);
+  border: 4px solid var(--border);
+  position: relative;
+}
+
+.progress-bar {
+  height: 100%;
+  background: var(--accent-gradient);
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0px,
+    transparent 6px,
+    rgba(0, 0, 0, 0.2) 6px,
+    rgba(0, 0, 0, 0.2) 8px
+  );
+}
+
+/* score display */
+.score {
+  font-size: 16px;
+  color: var(--accent);
+  text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.5);
+}
+
+/* blinking cursor */
+.blink {
+  animation: blink 1s steps(1) infinite;
+}
+
+@keyframes blink {
+  50% { opacity: 0; }
+}
+
+/* selection */
+::selection {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+/* scrollbar - chunky */
+::-webkit-scrollbar {
+  width: 16px;
+  height: 16px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg);
+  border: 4px solid var(--border);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--accent);
+  border: 2px solid var(--bg);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-hover);
+}
