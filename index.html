@@ -1,22 +1,49 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="icon" href="data:,">
-    <style>
-      body {margin:0;overflow:hidden;font:16px/1.6 system-ui}
-      #hud {position:fixed;top:16px;left:16px;background:#112530eb;color:white;padding:14px 20px;border-radius:14px}
-      .score {color:#ffe08c;font-weight:bold;letter-spacing:.14em}
-    </style>
-    <title>tinyworld</title>
-  </head>
-  <body>
-    <div id="hud" class="panel">
-      <div class="score">TINYWORLD</div>
-      <div>🎮 WASD or arrows to move</div>
-      <div>✨ Collect gold items</div>
-    </div>
-    <script type="module" src="/src/main.ts"></script>
-  </body>
-</html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Tinyworld · Island dash</title>
+<style>
+*{box-sizing:border-box}body{margin:0;overflow:hidden;font:16px/1.4 system-ui;color:#f6ffff;background:#137792}
+canvas{display:block}#hud{position:fixed;top:14px;left:14px;background:#0a2637ed;padding:15px 17px;border-radius:16px;box-shadow:0 6px 25px #081c3830;width:min(355px,calc(100vw - 28px))}
+header,form,.bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{margin-bottom:10px}strong{color:#ffe68a;letter-spacing:2px;font-size:17px}
+#mode{color:#88e2db;font-size:14px;font-weight:650}
+small,#notice{display:block;font-size:14px;color:#c6dce4;margin:6px 0}
+#score{font-weight:650}#roster{font-size:14px;color:#cae3ff}#notice:empty{display:none}
+input,button{border-radius:9px;padding:10px 12px;font:600 15px system-ui;cursor:pointer;border:1px solid #648496;background:#204358;color:white}
+button:hover{background:#356075}button.primary{background:#ffe18a;color:#132c3c;border-color:#ffe18a}
+input{flex:1;min-width:0;width:100%;font-size:16px;cursor:text}input::placeholder{color:#cae0ee}
+form,.bar{margin-top:10px}.bar button{flex:1}
+#pad{display:none;position:fixed;bottom:20px;left:50%;transform:translateX(-50%);grid-template-columns:repeat(3,54px);gap:5px;touch-action:none}
+#pad button{height:52px;font-size:22px;background:#0a2637d9;touch-action:none;user-select:none}
+[hidden]{display:none!important}
+@media(pointer:coarse),(max-width:700px){#pad{display:grid}#hud{padding:10px 14px}#help{display:none}}
+@media(max-height:520px){#pad{left:auto;right:16px;transform:none}#hud{max-height:93vh;overflow:auto}}
+</style>
+</head>
+<body>
+<aside id="hud">
+<header><strong>TINYWORLD</strong><span id="mode">Solo</span></header>
+<div id="score">Collect the gold orbs</div>
+<div id="roster"></div>
+<small id="help">Move with WASD or the arrow keys. You’re red.</small>
+<div id="lobby">
+<div class="bar"><button class="primary" id="create">Create multiplayer room</button></div>
+<form id="join"><input id="code" placeholder="Room code" aria-label="Room code" maxlength="32" pattern="[A-Za-z0-9_\-]+" required autocomplete="off"><button>Join</button></form>
+</div>
+<div id="session" hidden>
+<div class="bar"><button class="primary" id="invite">Copy invite link</button><button id="leave">Leave room</button></div>
+</div>
+<div id="notice" role="status"></div>
+</aside>
+<div id="pad">
+<button style="grid-column:2" data-key="w" aria-label="Up">▲</button>
+<button style="grid-column:1" data-key="a" aria-label="Left">◀</button>
+<button data-key="s" aria-label="Down">▼</button>
+<button data-key="d" aria-label="Right">▶</button>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body></html>

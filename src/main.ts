@@ -1,158 +1,226 @@
 import * as THREE from "three";
 import { generateWorld, isWalkable } from "../shared/world";
-import type { ServerMessage, ClientInput } from "../shared/protocol";
+import type { Snapshot, ServerMessage, ClientInput } from "../shared/protocol";
 
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x87ceeb);
+const el = (id: string) => document.getElementById(id)!;
+const base = new URL(location.href);
+base.search = "";
+base.hash = "";
+const go = (name: string) => {
+  if (name) base.searchParams.set("room", name.toLowerCase());
+  location.assign(base);
+};
+const requested = new URLSearchParams(location.search).get("room")?.toLowerCase() || "";
+const room = /^[a-z0-9_-]{1,32}$/.test(requested) ? requested : "";
+const online = !!room;
+const websocket = online && !!import.meta.env.VITE_MULTIPLAYER;
+const token = crypto.randomUUID();
+const endpoint = "https://pollstack-tinyworld-4hmed-n.ahmed-1353.chatgpt.site/rooms/" + room;
+const keys = new Set<string>();
+let hint = 0;
+function notify(text:string) {
+  el("notice").textContent = text;
+  clearTimeout(hint);
+  hint = window.setTimeout(()=>el("notice").textContent="",4000);
+}
+if (requested && !room) notify("Invalid code. Use letters, numbers, underscores or hyphens.");
+el("create").onclick = () => go(crypto.randomUUID().slice(0,8));
+el("join").onsubmit = event => {
+  event.preventDefault();
+  go((el("code") as HTMLInputElement).value.trim());
+};
+el("leave").onclick = () => go("");
+el("invite").onclick = async () => {
+  try { await navigator.clipboard.writeText(location.href); notify("Invite link copied."); }
+  catch {notify("Share the page URL or room code " + room);}
+};
+el("session").hidden = !online;
+el("lobby").hidden = online;
+if (online) {
+  el("mode").textContent="Room " + room;
+  el("score").textContent="Connecting…";
+}
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x319bc2);
+const camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,.1,150);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+document.body.append(renderer.domElement);
+const sun=new THREE.DirectionalLight(0xfff1cf,2);
+sun.position.set(-8,15,5);
+scene.add(new THREE.HemisphereLight(0xe9ffff,0x96b9bf,1.65),sun);
 
-const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-camera.position.set(0, 20, 20);
-camera.lookAt(0, 0, 0);
-
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(window.innerWidth, window.innerHeight);
-document.body.appendChild(renderer.domElement);
-
-// Lighting
-const ambient = new THREE.AmbientLight(0xffffff, 0.6);
-scene.add(ambient);
-const dir = new THREE.DirectionalLight(0xffffff, 0.8);
-dir.position.set(10, 20, 10);
-scene.add(dir);
-
-// Ground (simple plane)
-const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(64, 64),
-  new THREE.MeshLambertMaterial({ color: 0x3a7d44 })
-);
-ground.rotation.x = -Math.PI / 2;
-scene.add(ground);
-
-// Player marker
-const playerGeo = new THREE.ConeGeometry(0.5, 1.5, 8);
-const playerMat = new THREE.MeshLambertMaterial({ color: 0xff0000 });
-const playerMesh = new THREE.Mesh(playerGeo, playerMat);
-playerMesh.rotation.x = Math.PI / 2;
-scene.add(playerMesh);
-
-// Items
-const itemGeo = new THREE.SphereGeometry(0.3, 8, 8);
-const itemMat = new THREE.MeshLambertMaterial({ color: 0xffd700 });
-const itemMeshes = new Map<string, THREE.Mesh>();
-
-const solo = !import.meta.env.DEV && !import.meta.env.VITE_MULTIPLAYER;
-const room = new URLSearchParams(location.search).get("room") || "default";
-const ws = solo ? null : new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
-const status = document.createElement("div");
-document.getElementById("hud")!.append(status);
-let seq = 0;
-let playerId = "solo";
-let world = generateWorld(42);
-const peers = new Map<string, THREE.Mesh>();
-const peerMat = new THREE.MeshLambertMaterial({ color: 0x2244ff });
-function place(x: number, z: number, heading: number, score: number) {
-  playerMesh.position.set(x, 0.75, z);
-  playerMesh.rotation.order = "YXZ";
-  playerMesh.rotation.y = heading;
-  camera.position.set(x, 16, z + 12);
-  camera.lookAt(x, 0, z);
-  status.textContent = (solo ? "Solo" : "Room " + room) + " · Score " + score;
+let world=generateWorld(42);
+const land=new THREE.InstancedMesh(new THREE.BoxGeometry(2,.65,2),new THREE.MeshLambertMaterial(),1024);
+scene.add(land);
+function terrain() {
+  let n=0;
+  for(let z=-32;z<32;z+=2) for(let x=-32;x<32;x+=2){
+    if (!isWalkable(world,x,z)) continue;
+    land.setMatrixAt(n,new THREE.Matrix4().makeTranslation(x+1,-.325,z+1));
+    const height=world.heightmap[(z/2+16)*32+x/2+16];
+    land.setColorAt(n++,new THREE.Color(height<.40?0xe7c47a:height<.70?0x82c669:0x65b75d));
+  }
+  land.count=n;
+  land.instanceMatrix.needsUpdate=true;
+  if(land.instanceColor)land.instanceColor.needsUpdate=true;
+  land.computeBoundingSphere();
+}
+terrain();
+const body=new THREE.CapsuleGeometry(.43,.65,5,10);
+const arrow=new THREE.ConeGeometry(.23,.57,5);
+function marker(color:number){
+  const group=new THREE.Group();
+  const shape=new THREE.Mesh(body,new THREE.MeshLambertMaterial({color}));
+  const pointer=new THREE.Mesh(arrow,new THREE.MeshBasicMaterial({color:0xffffff}));
+  pointer.rotation.x=Math.PI/2;
+  pointer.position.set(0,.12,.52);
+  group.add(shape,pointer);
+  scene.add(group);
+  return group;
+}
+const player=marker(0xf82e36);
+const peers=new Map<string,THREE.Group>();
+const itemGeo=new THREE.IcosahedronGeometry(.36,1);
+const gold=new THREE.MeshStandardMaterial({color:0xffcf16,emissive:0x8c5d00,roughness:.5});
+const items=new Map<string,THREE.Mesh>();
+function updateItems(list:{x:number;z:number;id:string}[]) {
+  const remaining=new Set(list.map(item=>item.id));
+  for(const [key,mesh] of items) if(!remaining.has(key)){scene.remove(mesh);items.delete(key);}
+  for(const item of list) {
+    let mesh=items.get(item.id);
+    if(!mesh){mesh=new THREE.Mesh(itemGeo,gold);items.set(item.id,mesh);scene.add(mesh);}
+    mesh.position.set(item.x,.44,item.z);
+  }
+}
+let id="",score=0,ready=!online,seq=0;
+function place(x:number,z:number,heading:number) {
+  player.position.set(x,.78,z);
+  player.rotation.y=heading;
+  camera.position.set(x,17,z+11);
+  camera.lookAt(x,0,z);
+}
+place(0,0,0);
+if(!online){updateItems(world.items);el("score").textContent="Score 0 · Collect the gold orbs";}
+type Update=Snapshot & {id:string;seed:number};
+function receive(snap:Update, sentX:number, sentZ:number){
+  const me=snap.players.find(p=>p.id===snap.id);
+  if(!me)return;
+  const reset=!ready || id!==me.id || world.seed!==snap.seed || snap.timeLeft>lastTime+1;
+  lastTime=snap.timeLeft;
+  if(world.seed!==snap.seed){world=generateWorld(snap.seed);terrain();}
+  id=me.id;
+  ready=true;
+  score=me.score;
+  // Reconcile with the accepted position, keeping movement made during the request.
+  const x=me.pos.x+player.position.x-sentX,z=me.pos.z+player.position.z-sentZ;
+  if(reset || websocket || !isWalkable(world,x,z))place(me.pos.x,me.pos.z,me.heading);
+  else if(Math.hypot(sentX-me.pos.x,sentZ-me.pos.z)>.08)place(x,z,player.rotation.y);
+  for(const [key,mesh] of peers) if(!snap.players.some(p=>p.id===key)){scene.remove(mesh);peers.delete(key);}
+  for(const p of snap.players){
+    if(p.id===id)continue;
+    let mesh=peers.get(p.id);
+    if(!mesh){mesh=marker(0x234de1);peers.set(p.id,mesh);mesh.position.set(p.pos.x,.78,p.pos.z);}
+    mesh.userData.target=new THREE.Vector3(p.pos.x,.78,p.pos.z);
+    mesh.rotation.y=p.heading;
+  }
+  updateItems(snap.items);
+  el("score").textContent="Score "+score+" · "+snap.players.length+"/4 players · "+snap.timeLeft+"s";
+  el("roster").textContent=snap.players.filter(p=>p.id!==id).map((p,i)=>"Blue "+(i+1)+" · "+p.score).join("   ");
+}
+let lastTime=120;
+let ws:WebSocket|undefined;
+let stopped=false;
+const payload=()=>({token,id,seed:world.seed,x:player.position.x,z:player.position.z,heading:player.rotation.y});
+async function sync() {
+  if(stopped)return;
+  const sent=payload();
+  let delay=document.hidden?3000:180;
+  try{
+    const response=await fetch(endpoint,{method:"POST",body:JSON.stringify(sent),credentials:"omit",signal:AbortSignal.timeout(7500)});
+    if(stopped)return;
+    if(response.status===409){el("score").textContent="Room full. Join another room.";ready=false;return;}
+    if(!response.ok)throw Error();
+    const snapshot:Update=await response.json();
+    receive(snapshot,sent.x,sent.z);
+    if(!document.hidden && snapshot.players.length===1 && !keys.size)delay=900;
+  } catch {
+    el("score").textContent="Connection lost · Reconnecting…";
+    ready=false;
+    delay=1200;
+  }
+  window.setTimeout(sync,delay);
+}
+if(websocket){
+  ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws");
+  ws.onopen=()=>ws!.send(JSON.stringify({type:"hello",room,v:1,name:"player"}));
+  ws.onmessage=e=>{
+    const msg:ServerMessage=JSON.parse(e.data);
+    if(msg.type==="welcome"){id=msg.id;world=generateWorld(msg.seed);terrain();}
+    if(msg.type==="snap")receive({...msg,id,seed:world.seed},0,0);
+  };
+  ws.onclose=e=>{ready=false;el("score").textContent=e.reason||"Disconnected. Reload to reconnect.";};
+}else if(online){
+  void sync();
+  window.addEventListener("pagehide",()=>{
+    stopped=true;
+    if(id)void fetch(endpoint,{method:"POST",body:JSON.stringify({...payload(),leave:true}),keepalive:true,credentials:"omit"}).catch(()=>{});
+  });
+  window.addEventListener("pageshow",e=>{if(e.persisted)location.reload();});
 }
 
-function receive(snap: ServerMessage) {
-  if (snap.type === "welcome") {
-    playerId = snap.id;
-    world = generateWorld(snap.seed);
+window.addEventListener("keydown",e=>{
+  if(e.target instanceof HTMLInputElement)return;
+  keys.add(e.key.toLowerCase());
+});
+window.addEventListener("keyup",e=>keys.delete(e.key.toLowerCase()));
+window.addEventListener("blur",()=>keys.clear());
+document.querySelectorAll<HTMLButtonElement>("[data-key]").forEach(button=>{
+  const key=button.dataset.key!;
+  button.onpointerdown=e=>{button.setPointerCapture(e.pointerId);keys.add(key);};
+  button.onlostpointercapture=()=>keys.delete(key);
+});
+setInterval(()=>{
+  if(!ready)return;
+  const ax=Number(keys.has("d")||keys.has("arrowright"))-Number(keys.has("a")||keys.has("arrowleft"));
+  const az=Number(keys.has("s")||keys.has("arrowdown"))-Number(keys.has("w")||keys.has("arrowup"));
+  if(!ax&&!az)return;
+  if(ws){
+    if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"in",seq:++seq,ax,az} satisfies ClientInput));
     return;
   }
-  if (snap.type === "err") { status.textContent = snap.code; return; }
-  const me = snap.players.find(p => p.id === playerId);
-  if (me) place(me.pos.x, me.pos.z, me.heading, me.score);
-  for (const [id, mesh] of peers) {
-    if (!snap.players.some(p => p.id === id)) {
-      scene.remove(mesh);
-      peers.delete(id);
+  const step=5/(30*Math.hypot(ax,az));
+  const x=player.position.x+ax*step,z=player.position.z+az*step;
+  if(!isWalkable(world,x,z))return;
+  place(x,z,Math.atan2(ax,az));
+  if(!online) for(const [key,mesh] of items) {
+    if(Math.hypot(x-mesh.position.x,z-mesh.position.z)<1){
+      scene.remove(mesh);items.delete(key);
+      el("score").textContent="Score "+(++score)+(items.size?" · "+items.size+" remaining":" · All collected!");
     }
   }
-  for (const p of snap.players) {
-    if (p.id === playerId) continue;
-    const mesh = peers.get(p.id) ?? new THREE.Mesh(playerGeo, peerMat);
-    if (!peers.has(p.id)) { peers.set(p.id, mesh); scene.add(mesh); }
-    mesh.position.set(p.pos.x, 0.75, p.pos.z);
+},1000/30);
+
+const clock=new THREE.Clock();
+renderer.setAnimationLoop(()=>{
+  const amount=1-Math.exp(-9*clock.getDelta());
+  // Offset only the drawn markers when players share a spot. Scores stay in world coordinates.
+  let index=0;
+  for(const mesh of peers.values()){
+    const target=mesh.userData.target as THREE.Vector3;
+    const distance=target.distanceTo(player.position);
+    const angle=(index++ / peers.size)*Math.PI*2;
+    const offset=Math.max(0,1.1-distance);
+    const dx=distance>.05?(target.x-player.position.x)/distance:Math.cos(angle);
+    const dz=distance>.05?(target.z-player.position.z)/distance:Math.sin(angle);
+    mesh.position.x+=(target.x+dx*offset-mesh.position.x)*amount;
+    mesh.position.z+=(target.z+dz*offset-mesh.position.z)*amount;
   }
-
-  // Update items
-  for (const [id, mesh] of itemMeshes) {
-    if (!snap.items.find((i) => i.id === id)) {
-      scene.remove(mesh);
-      itemMeshes.delete(id);
-    }
-  }
-  for (const item of snap.items) {
-    if (!itemMeshes.has(item.id)) {
-      const mesh = new THREE.Mesh(itemGeo, itemMat);
-      mesh.position.set(item.x, 0.3, item.z);
-      scene.add(mesh);
-      itemMeshes.set(item.id, mesh);
-    }
-  }
-};
-
-let score = 0;
-if (ws) {
-  ws.onopen = () => ws.send(JSON.stringify({ type: "hello", v: 1, room, name: "player" }));
-  ws.onmessage = event => receive(JSON.parse(event.data));
-  ws.onclose = e => { status.textContent = (e.reason || "Disconnected") + " · Reload to reconnect"; };
-} else {
-  receive({ type:"snap", seq:0, players:[], timeLeft:120, items:world.items.map(i => ({...i, collected:false})) });
-  place(0, 0, 0, 0);
-}
-
-// Input
-const keys = new Set<string>();
-window.addEventListener("blur", () => keys.clear());
-window.addEventListener("keydown", (e) => keys.add(e.key.toLowerCase()));
-window.addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
-
-setInterval(() => {
-  let ax = 0, az = 0;
-  if (keys.has("w") || keys.has("arrowup")) az -= 1;
-  if (keys.has("s") || keys.has("arrowdown")) az += 1;
-  if (keys.has("a") || keys.has("arrowleft")) ax -= 1;
-  if (keys.has("d") || keys.has("arrowright")) ax += 1;
-
-  if (ax !== 0 || az !== 0) {
-    if (!ws) {
-      const step = 5 / (30 * Math.hypot(ax, az));
-      const x = playerMesh.position.x + step * ax;
-      const z = playerMesh.position.z + step * az;
-      if (!isWalkable(world, x, z)) return;
-      for (const [id, mesh] of itemMeshes) {
-        if (Math.hypot(x - mesh.position.x, z - mesh.position.z) < 1) {
-          scene.remove(mesh);
-          itemMeshes.delete(id);
-          score++;
-        }
-      }
-      place(x, z, Math.atan2(ax, az), score);
-      if (!itemMeshes.size) status.textContent += " · All collected! Reload to play again.";
-      return;
-    }
-    if (ws.readyState !== WebSocket.OPEN) return;
-    seq++;
-    ws.send(JSON.stringify({ type: "in", seq, ax, az } satisfies ClientInput));
-  }
-}, 1000 / 30);
-
-// Render loop
-function animate() {
-  requestAnimationFrame(animate);
-  renderer.render(scene, camera);
-}
-animate();
-
-window.addEventListener("resize", () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+  renderer.render(scene,camera);
+});
+window.addEventListener("resize",()=>{
+  camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setSize(innerWidth,innerHeight);
 });
