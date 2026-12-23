@@ -4,7 +4,7 @@
 
 import { WebSocketServer, WebSocket } from "ws";
 import { createServer } from "http";
-import { generateWorld, isWalkable, mulberry32 } from "../shared/world.js";
+import { generateWorld, isWalkable } from "../shared/world.js";
 import type { ClientMessage, PlayerState, ItemState, Snapshot } from "../shared/protocol.js";
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -15,7 +15,7 @@ interface Room {
   id: string;
   seed: number;
   world: ReturnType<typeof generateWorld>;
-  players: Map<string, PlayerState & { ws: WebSocket; lastSeq: number }>;
+  players: Map<string, PlayerState & { ws: WebSocket; lastSeq: number; lastTick?: number }>;
   items: ItemState[];
   tick: number;
 }
@@ -25,12 +25,13 @@ const rooms = new Map<string, Room>();
 function getOrCreateRoom(id: string): Room {
   if (!rooms.has(id)) {
     const seed = Math.floor(Math.random() * 1000000);
+    const world = generateWorld(seed);
     rooms.set(id, {
       id,
       seed,
-      world: generateWorld(seed),
+      world,
       players: new Map(),
-      items: generateWorld(seed).items.map((i) => ({ ...i, collected: false })),
+      items: world.items.map((i) => ({ ...i, collected: false })),
       tick: 0,
     });
   }
@@ -47,7 +48,7 @@ const server = createServer((req, res) => {
   res.end();
 });
 
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 4096 });
 
 wss.on("connection", (ws) => {
   let room: Room | null = null;
@@ -62,14 +63,24 @@ wss.on("connection", (ws) => {
       return;
     }
 
+    if (!msg || typeof msg !== "object") return;
     if (msg.type === "hello") {
+      if (room || typeof msg.room !== "string" || !/^[a-zA-Z0-9_-]{1,32}$/.test(msg.room)) {
+        ws.close(1008, "Invalid room");
+        return;
+      }
       if (msg.v !== 1) {
         ws.send(JSON.stringify({ type: "err", code: "BAD_VERSION" }));
         ws.close(1002);
         return;
       }
+      if ((rooms.get(msg.room)?.players.size ?? 0) >= 4) {
+        ws.close(1008, "Room full");
+        return;
+      }
       room = getOrCreateRoom(msg.room);
       playerId = `p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      ws.send(JSON.stringify({ type: "welcome", id: playerId, seed: room.seed }));
       const spawn = room.world.spawns[room.players.size % room.world.spawns.length];
       room.players.set(playerId, {
         id: playerId,
@@ -84,7 +95,9 @@ wss.on("connection", (ws) => {
 
     if (msg.type === "in" && room && room.players.has(playerId)) {
       const player = room.players.get(playerId)!;
-      if (msg.seq <= player.lastSeq) return;
+      if (!Number.isSafeInteger(msg.seq) || !Number.isFinite(msg.ax) || !Number.isFinite(msg.az)) return;
+      if (msg.seq <= player.lastSeq || player.lastTick === room.tick) return;
+      player.lastTick = room.tick;
       player.lastSeq = msg.seq;
 
       // Normalize input
@@ -119,6 +132,7 @@ wss.on("connection", (ws) => {
   ws.on("close", () => {
     if (room && playerId) {
       room.players.delete(playerId);
+      if (!room.players.size) rooms.delete(room.id);
     }
   });
 });
@@ -126,46 +140,12 @@ wss.on("connection", (ws) => {
 // Simulation tick
 setInterval(() => {
   for (const room of rooms.values()) {
-    room.tick++;
+    if (++room.tick > 120 * SIM_HZ) {
+      room.tick = 0;
+      for (const item of room.items) item.collected = false;
+      for (const player of room.players.values()) player.score = 0;
+    }
     if (room.tick % SNAP_EVERY !== 0) continue;
-
-    // Add bot if room is empty
-    if (room.players.size === 0) {
-      const spawn = room.world.spawns[0];
-      room.players.set("bot", {
-        id: "bot",
-        pos: { x: spawn.x, z: spawn.z },
-        heading: 0,
-        score: 0,
-        ws: null as any,
-        lastSeq: 0,
-      });
-    }
-
-    // Move bot randomly
-    const bot = room.players.get("bot");
-    if (bot) {
-      const dx = (Math.random() - 0.5) * 2;
-      const dz = (Math.random() - 0.5) * 2;
-      const newX = bot.pos.x + dx;
-      const newZ = bot.pos.z + dz;
-      if (isWalkable(room.world, newX, newZ)) {
-        bot.pos.x = newX;
-        bot.pos.z = newZ;
-        bot.heading = Math.atan2(dx, dz);
-      }
-
-      // Bot collects items
-      for (const item of room.items) {
-        if (item.collected) continue;
-        const idx = bot.pos.x - item.x;
-        const idz = bot.pos.z - item.z;
-        if (idx * idx + idz * idz < 1) {
-          item.collected = true;
-          bot.score += 1;
-        }
-      }
-    }
 
     const snap: Snapshot = {
       type: "snap",
@@ -177,7 +157,7 @@ setInterval(() => {
         score: p.score,
       })),
       items: room.items.filter((i) => !i.collected).map((i) => ({ ...i })),
-      timeLeft: 120,
+      timeLeft: Math.max(0, 120 - Math.floor(room.tick / SIM_HZ)),
     };
 
     const msg = JSON.stringify(snap);

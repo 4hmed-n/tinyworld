@@ -16,7 +16,8 @@ export interface PlayerState {
 
 export interface ItemState {
   id: string;
-  pos: Vec2;
+  x: number;
+  z: number;
   collected: boolean;
 }
 
@@ -42,5 +43,5 @@ export interface Hello {
   name: string;
 }
 
-export type ServerMessage = Snapshot | { type: "err"; code: string };
+export type ServerMessage = { type: "welcome"; id: string; seed: number } | Snapshot | { type: "err"; code: string };
 export type ClientMessage = Hello | ClientInput;

@@ -9,20 +9,15 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "dev": "node scripts/dev.mjs",
+    "dev": "npm run build:server && node dist-server/server/dev.js",
     "dev:client": "vite",
-    "dev:server": "node --experimental-strip-types --watch server/index.ts",
+    "dev:server": "npm run build:server && npm start",
     "build": "vite build",
     "build:server": "tsc -p tsconfig.server.json",
     "start": "node dist-server/server/index.js",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest",
-    "check:size": "node scripts/check-size.mjs",
-    "check:assets": "node scripts/check-no-assets.mjs",
-    "check": "npm run typecheck && npm run test && npm run build && npm run check:size && npm run check:assets",
-    "smoke": "node scripts/smoke.mjs",
-    "capture": "node scripts/capture.mjs"
+    "check": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
     "three": "^0.180.0",

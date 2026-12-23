@@ -1,44 +1,15 @@
-# tinyworld
+# Tinyworld
 
-Multiplayer browser game on a seeded procedural island. Zero asset files — all visuals are procedural.
+[Play solo](https://4hmed-n.github.io/tinyworld/)
 
-## Features
+Move with WASD or the arrow keys. Collect the gold orbs. The red marker is yours.
 
-- Room codes for up to 4 players
-- Server-authoritative positions and scoring
-- Seeded island generation (same seed = same map)
-- Bot player fills empty rooms
-- Power-ups (speed, shield, magnet)
-- Weather system (rain, snow, fog)
-- Time reversal mechanic
-- Leaderboard
+## Multiplayer
 
-## Getting Started
+Use Node 24 with npm. Run `npm ci` and then `npm run dev`. Open the printed URL in two tabs.
+Append `?room=forest` to join a named room. Up to four players share a seeded map,
+with the server checking movement and scoring at 30 Hz. Scores reset every two minutes.
 
-```bash
-npm install
-npm run dev
-```
-
-## Architecture
-
-```
-shared/    Protocol types, world generation, power-ups, weather
-server/    Node + ws server, authoritative simulation
-src/       Vite + three.js client
-```
-
-The server runs the simulation at 30 Hz and broadcasts snapshots at 15 Hz. Clients send input only — never positions or scores.
-
-## Network Protocol
-
-Text frames with JSON. See `docs/PROTOCOL.md` for message types.
-
-## Controls
-
-- WASD or arrow keys to move
-- Collect gold items for points
-
-## License
-
-MIT
+The static build runs solo. To host multiplayer, set VITE_MULTIPLAYER=1 at build time,
+serve dist, run the compiled server with npm run build:server and npm start, and proxy
+/ws to the server on port 3000 with WebSocket upgrades enabled.
