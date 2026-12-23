@@ -152,6 +152,68 @@ async function sync() {
   }
   window.setTimeout(sync,delay);
 }
+// The hosted service keeps one connection per player and acknowledges the
+// position it applied. Continue moving locally while the server processes it.
+let remote: WebSocket | undefined;
+let failures=0;
+function connect(){
+  if(stopped)return;
+  const socket=remote=new WebSocket(endpoint.replace("https://","wss://").replace("/rooms/","/ws/"));
+  const sent=new Map<number,{x:number;z:number}>();
+  let lastReply=performance.now(),timer=0;
+  const watchdog=window.setInterval(()=>{
+    if(performance.now()-lastReply>9000)socket.close();
+  },1500);
+  function transmit(){
+    if(stopped || socket.readyState!==WebSocket.OPEN)return;
+    const pos=payload();
+    if(socket.bufferedAmount<4096 && sent.size<(ready ? 16 : 1)){
+      sent.set(++seq,{x:pos.x,z:pos.z});
+      socket.send(JSON.stringify({...pos,seq}));
+    }
+    timer=window.setTimeout(transmit,document.hidden?2500:keys.size?100:220);
+  }
+  socket.onopen=transmit;
+  socket.onmessage=event=>{
+    const snap:Update & {ack:number;status:number}=JSON.parse(event.data);
+    lastReply=performance.now();
+    if(snap.status===409){
+      el("score").textContent="Room full. Join another room.";
+      stopped=true;
+      ready=false;
+      socket.close();
+      return;
+    }
+    const pos=sent.get(snap.ack);
+    for(const key of sent.keys())if(key<=snap.ack)sent.delete(key);
+    if(!pos || snap.status!==200 || stopped)return;
+    failures=0;
+    el("mode").title="WebSocket connected";
+    const mine=snap.players.find(p=>p.id===snap.id);
+    // Discard predictions tied to a previous spawn or round.
+    if(id!==snap.id || world.seed!==snap.seed || snap.timeLeft>lastTime+1) sent.clear();
+    const oldX=player.position.x,oldZ=player.position.z;
+    receive(snap,pos.x,pos.z);
+    if(mine) for(const later of sent.values()){
+      later.x+=player.position.x-oldX;
+      later.z+=player.position.z-oldZ;
+    }
+  };
+  socket.onclose=()=>{
+    clearInterval(watchdog);
+    clearTimeout(timer);
+    if(stopped)return;
+    ready=false;
+    if(++failures>=3){
+      el("mode").title="HTTP fallback";
+      notify("WebSocket unavailable. Using HTTP.");
+      void sync();
+    }else{
+      el("score").textContent="Reconnecting…";
+      window.setTimeout(connect,400*failures);
+    }
+  };
+}
 if(websocket){
   ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws");
   ws.onopen=()=>ws!.send(JSON.stringify({type:"hello",room,v:1,name:"player"}));
@@ -162,9 +224,10 @@ if(websocket){
   };
   ws.onclose=e=>{ready=false;el("score").textContent=e.reason||"Disconnected. Reload to reconnect.";};
 }else if(online){
-  void sync();
+  connect();
   window.addEventListener("pagehide",()=>{
     stopped=true;
+    remote?.close();
     if(id)void fetch(endpoint,{method:"POST",body:JSON.stringify({...payload(),leave:true}),keepalive:true,credentials:"omit"}).catch(()=>{});
   });
   window.addEventListener("pageshow",e=>{if(e.persisted)location.reload();});
