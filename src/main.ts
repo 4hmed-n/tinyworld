@@ -122,7 +122,9 @@ function receive(snap:Update, sentX:number, sentZ:number){
     if(p.id===id)continue;
     let mesh=peers.get(p.id);
     if(!mesh){mesh=marker(0x234de1);peers.set(p.id,mesh);mesh.position.set(p.pos.x,.78,p.pos.z);}
-    mesh.userData.target=new THREE.Vector3(p.pos.x,.78,p.pos.z);
+    if(reset)mesh.position.set(p.pos.x,.78,p.pos.z);
+    const target:THREE.Vector3=mesh.userData.target??=new THREE.Vector3();
+    target.set(p.pos.x,.78,p.pos.z);
     mesh.rotation.y=p.heading;
   }
   updateItems(snap.items);
@@ -143,6 +145,7 @@ async function sync() {
     if(response.status===409){el("score").textContent="Room full. Join another room.";ready=false;return;}
     if(!response.ok)throw Error();
     const snapshot:Update=await response.json();
+    if(stopped)return;
     receive(snapshot,sent.x,sent.z);
     if(!document.hidden && snapshot.players.length===1 && !keys.size)delay=900;
   } catch {
@@ -156,22 +159,33 @@ async function sync() {
 // position it applied. Continue moving locally while the server processes it.
 let remote: WebSocket | undefined;
 let failures=0;
+let wakeSocket:(()=>void)|undefined;
+let lastMove=0;
 function connect(){
   if(stopped)return;
   const socket=remote=new WebSocket(endpoint.replace("https://","wss://").replace("/rooms/","/ws/"));
   const sent=new Map<number,{x:number;z:number}>();
-  let lastReply=performance.now(),timer=0;
+  let lastReply=performance.now(),timer=0,lastSend=0;
   const watchdog=window.setInterval(()=>{
     if(performance.now()-lastReply>9000)socket.close();
   },1500);
   function transmit(){
     if(stopped || socket.readyState!==WebSocket.OPEN)return;
+    clearTimeout(timer);
     const pos=payload();
     if(socket.bufferedAmount<4096 && sent.size<(ready ? 16 : 1)){
       sent.set(++seq,{x:pos.x,z:pos.z});
       socket.send(JSON.stringify({...pos,seq}));
+      lastSend=performance.now();
     }
-    timer=window.setTimeout(transmit,document.hidden?2500:keys.size?100:220);
+    // A reply carries peer movement even when the local player stands still.
+    const active=peers.size>0 || performance.now()-lastMove<300;
+    timer=window.setTimeout(transmit,document.hidden?2500:active?100:220);
+  }
+  wakeSocket=()=>{
+    if(socket.readyState!==WebSocket.OPEN)return;
+    clearTimeout(timer);
+    timer=window.setTimeout(transmit,Math.max(0,lastSend+55-performance.now()));
   }
   socket.onopen=transmit;
   socket.onmessage=event=>{
@@ -188,6 +202,7 @@ function connect(){
     for(const key of sent.keys())if(key<=snap.ack)sent.delete(key);
     if(!pos || snap.status!==200 || stopped)return;
     failures=0;
+    if(!peers.size && snap.players.length>1)wakeSocket?.();
     el("mode").title="WebSocket connected";
     const mine=snap.players.find(p=>p.id===snap.id);
     // Discard predictions tied to a previous spawn or round.
@@ -200,6 +215,7 @@ function connect(){
     }
   };
   socket.onclose=()=>{
+    wakeSocket=undefined;
     clearInterval(watchdog);
     clearTimeout(timer);
     if(stopped)return;
@@ -225,6 +241,10 @@ if(websocket){
   ws.onclose=e=>{ready=false;el("score").textContent=e.reason||"Disconnected. Reload to reconnect.";};
 }else if(online){
   connect();
+  document.addEventListener("visibilitychange",()=>{
+    if(document.hidden)keys.clear();
+    else wakeSocket?.();
+  });
   window.addEventListener("pagehide",()=>{
     stopped=true;
     remote?.close();
@@ -257,6 +277,9 @@ setInterval(()=>{
   const x=player.position.x+ax*step,z=player.position.z+az*step;
   if(!isWalkable(world,x,z))return;
   place(x,z,Math.atan2(ax,az));
+  const now=performance.now();
+  if(now-lastMove>120)wakeSocket?.();
+  lastMove=now;
   if(!online) for(const [key,mesh] of items) {
     if(Math.hypot(x-mesh.position.x,z-mesh.position.z)<1){
       scene.remove(mesh);items.delete(key);
@@ -267,7 +290,7 @@ setInterval(()=>{
 
 const clock=new THREE.Clock();
 renderer.setAnimationLoop(()=>{
-  const amount=1-Math.exp(-9*clock.getDelta());
+  const amount=1-Math.exp(-16*clock.getDelta());
   // Offset only the drawn markers when players share a spot. Scores stay in world coordinates.
   let index=0;
   for(const mesh of peers.values()){
